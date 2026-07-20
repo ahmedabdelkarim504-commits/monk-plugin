@@ -73,7 +73,11 @@ register_antigravity_mcp() {
       python3 -c "
 import json, sys
 cfg = json.load(open('$mcp_cfg'))
-cfg.setdefault('mcpServers', {})['monk'] = {'serverUrl': '$server_url'}
+servers = cfg.get('mcpServers')
+if not isinstance(servers, dict):
+    servers = {}
+cfg['mcpServers'] = servers
+servers['monk'] = {'serverUrl': '$server_url'}
 json.dump(cfg, sys.stdout, indent=2)
 print()
 " >"$tmp"
