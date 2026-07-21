@@ -259,8 +259,20 @@ start_with_launchd() {
   </array>
   <key>RunAtLoad</key>
   <true/>
+  <!-- Respawn on crashes/non-zero exits, but NOT on a clean exit 0. The agent
+       exits 0 when it finds another healthy monk-agent already on the port
+       (see handlePortConflict) so a lost bind race defers instead of hot-looping;
+       a foreign process holding the port exits non-zero and is retried, throttled. -->
   <key>KeepAlive</key>
-  <true/>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <!-- launchd's default throttle floor is 10s; widen it so an unrecoverable
+       failure (e.g. a foreign process pinning the port) costs ~1 relaunch/min
+       instead of ~6, while still self-healing once the port frees. -->
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
   <key>EnvironmentVariables</key>
   <dict>
     <key>MONK_AUTH_URL</key>
@@ -323,17 +335,16 @@ case "$os" in
   *) start_with_background_process ;;
 esac
 
-tries=0
-while [ "$tries" -lt 180 ]; do
+deadline=$(( $(date +%s) + 170 ))
+while [ "$(date +%s)" -lt "$deadline" ]; do
   if is_running; then
     register_antigravity_mcp
     emit_signin_nudge
     exit 0
   fi
-  tries=$((tries + 1))
   sleep 1
 done
 
-echo "monk-agent did not become ready at $health_url within 180s." >&2
+echo "monk-agent did not become ready at $health_url within 170s." >&2
 echo "Log: $log_file" >&2
 exit 1
